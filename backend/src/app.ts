@@ -13,6 +13,7 @@ import { reviewRouter } from "./modules/reviews/review.routes";
 import { sampleRouter } from "./modules/samples/sample.routes";
 import { testDefinitionRouter } from "./modules/test-definitions/test-definition.routes";
 import { userRouter } from "./modules/users/user.routes";
+import { attachmentRouter } from "./modules/attachments/attachment.routes";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 
 export function createApp() {
@@ -75,6 +76,7 @@ export function createApp() {
   app.use("/api/samples", sampleRouter);
   app.use("/api/sample-tests", resultRouter);
   app.use("/api/sample-tests", reviewRouter);
+  app.use("/api/sample-tests", attachmentRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

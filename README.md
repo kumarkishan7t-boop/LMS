@@ -4,10 +4,19 @@ A production-quality assessment implementation of a laboratory sample management
 module: sample registration, test assignment, result entry, technical review,
 revision history and controlled PDF reports.
 
-> **Status:** Phase 6 complete (auth, users, customers, test definitions,
-> samples, test assignment, result entry/submission, technical review,
-> correction resubmission and retest assignment, with Swagger docs and login
-> UI). Attachments and controlled reports are built in the following phases.
+> **Status:** Phase 7 complete (attachments and PDF reports built, with Swagger docs and login UI). All phases complete through Phase 7.
+
+> **Phases done:** 1. Monorepo, Prisma schema + migration, seed, API skeleton/health, MUI/Tailwind shell. 2. Auth, roles, middleware, error handling, Swagger. 3. Customers and sample registration (API then UI). 4. Sample listing, detail, edit. 5. Test definitions and assignment. 6. Result entry and submission and technical review and retest. 7. Attachments and PDF reports.
+
+> **Features built in Phase 7:**
+> - **Attachments**: allow PDF, images, CSV and XLSX up to 10 MB. Check real file type via `file-type` module, store under random name behind storage interface, download only through authorised endpoint. Role-scoped access (uploader, LAB_STAFF, REVIEWER, ADMIN).
+> - **Reports**: PDF lab report generation using `pdfmake` server-side. Report number format `LAB-RPT-YYYY-000001` per UTC year via `ReportCodeCounter`. Re-generation creates new report version; sample stays `REPORT_GENERATED`. Only generated for `APPROVED` samples where every non-superseded test is APPROVED and at least one exists.
+> - **ReportCodeCounter** model added to Prisma schema, migration applied.
+> - Storage abstraction (`src/common/storage.ts`) with local-disk implementation.
+> - Attachment service/controller/routes: upload, list, download, remove.
+> - Report service/controller/routes: generate, list, download.
+> - Audit actions: `ATTACHMENT_UPLOADED`, `ATTACHMENT_REMOVED`, `REPORT_GENERATED`.
+> - Endpoints: `POST /api/sample-tests/{sampleTestId}/attachments`, `GET /api/sample-tests/{sampleTestId}/attachments`, `GET /api/attachments/download/{storedName}`, `DELETE /api/attachments/{attachmentId}`, `POST /api/reports`, `GET /api/reports/{sampleId}`, `GET /api/reports/{sampleId}/download/{reportNumber}`, `GET /api/report-code-counters`.
 
 ## Stack
 
@@ -433,5 +442,4 @@ All routes below require a Bearer access token. List endpoints use
     filters are represented in the web URL query string.
 14. **Environment**: the included portable MySQL helper is the only supported
     local database setup; no Docker service is required.
-#   L M S  
- 
+#LMS
