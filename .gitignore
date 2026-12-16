@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build output
+dist/
+build/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Runtime data
+uploads/
+reports/
+logs/
+*.log
+npm-debug.log*
+
+# Local tooling (portable MySQL, downloads)
+tools/cache/
+tools/mysql/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

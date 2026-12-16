@@ -1,0 +1,26 @@
+@layer theme, base, mui, components, utilities;
+
+@import "tailwindcss";
+
+/*
+ * Tailwind's preflight lives in the `base` layer. MUI's emotion styles are
+ * emitted into the `mui` layer by AppRouterCacheProvider (enableCssLayer), so
+ * MUI component styles win over preflight but can still be overridden by
+ * Tailwind utilities in the `utilities` layer.
+ */
+@layer base {
+  html,
+  body {
+    min-height: 100%;
+  }
+
+  body {
+    background: var(--mui-palette-background-default, #f6f7f8);
+    color: var(--mui-palette-text-primary, #171717);
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}

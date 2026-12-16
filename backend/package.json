@@ -1,0 +1,56 @@
+{
+  "name": "@lims/api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LIMS REST API",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "test": "jest --runInBand",
+    "test:e2e": "jest --config jest.e2e.config.cjs --runInBand",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "9.3.0",
+    "@prisma/client": "6.19.3",
+    "bcryptjs": "3.0.3",
+    "cookie-parser": "1.4.7",
+    "cors": "2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.6",
+    "file-type": "16.5.4",
+    "helmet": "9.0.0",
+    "jsonwebtoken": "9.0.3",
+    "multer": "2.5.0",
+    "pdfmake": "0.2.23",
+    "swagger-ui-express": "5.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.9",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.5",
+    "@types/jest": "^30.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^24.10.1",
+    "@types/supertest": "^6.0.3",
+    "@types/swagger-ui-express": "^4.1.8",
+    "jest": "30.5.2",
+    "prisma": "6.19.3",
+    "supertest": "7.3.2",
+    "ts-jest": "29.4.15",
+    "tsx": "^4.20.6",
+    "typescript": "5.9.3"
+  }
+}

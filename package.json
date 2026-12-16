@@ -1,0 +1,30 @@
+{
+  "name": "lims",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Laboratory Sample Management Module",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev -w @lims/api",
+    "dev:web": "npm run dev -w @lims/web",
+    "build": "npm run build -w @lims/api && npm run build -w @lims/web",
+    "test": "npm run test -w @lims/api",
+    "test:e2e": "npm run test:e2e -w @lims/api",
+    "lint": "npm run lint -w @lims/web",
+    "db:generate": "npm run db:generate -w @lims/api",
+    "db:migrate": "npm run db:migrate -w @lims/api",
+    "db:deploy": "npm run db:deploy -w @lims/api",
+    "db:seed": "npm run db:seed -w @lims/api",
+    "db:studio": "npm run db:studio -w @lims/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
