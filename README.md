@@ -22,7 +22,7 @@ revision history and controlled PDF reports.
 
 | Layer | Technology |
 | --- | --- |
-| Web | Next.js 16 (App Router), React 19, TypeScript, MUI 9, Tailwind CSS 4 |
+| Web | Next.js 14 (App Router), React 18, TypeScript, shadcn/ui-style components, Tailwind CSS 3 (dark theme) |
 | API | Node.js, Express 5, TypeScript, Zod, REST |
 | Data | MySQL 8.4, Prisma ORM |
 | Auth | JWT access token + rotating refresh token in an httpOnly cookie |
@@ -32,10 +32,19 @@ revision history and controlled PDF reports.
 ## Repository layout
 
 ```
-frontend/              Next.js application
+frontend/              Next.js application (dark shadcn/ui + Tailwind theme)
   app/                 App Router pages and layouts
-  features/            Domain components, hooks and API calls
-  lib/                 API client, auth, shared UI states
+    login/             Sign-in page
+    samples/           Sample list, registration, detail and edit
+    tests/             Test assignments, result entry and review
+    attachments/       Per-test attachment lookup, upload and download
+    reports/           Report-ready (approved) samples
+    customers/         Customer directory (ADMIN / LAB_STAFF)
+    test-definitions/  Test catalogue and parameter editor (ADMIN manages)
+    users/             User administration (ADMIN only)
+    activity-logs/     Audit trail viewer (ADMIN only)
+  components/          App shell, navigation and shadcn-style UI primitives
+  lib/                 API client, auth context, DTO types and formatting helpers
 backend/               Express REST API
   prisma/              schema, migrations, seed
   src/
@@ -133,13 +142,55 @@ All seeded users use the password **`LimsDemo!2026`**.
 
 | Role | Email |
 | --- | --- |
-| ADMIN | `admin@lims.demo` |
-| LAB_STAFF | `staff@lims.demo` |
-| ANALYST | `analyst@lims.demo` |
-| REVIEWER | `reviewer@lims.demo` |
+| ADMIN (only one) | `admin@lims.demo` |
+| LAB_STAFF | `staff1.labstaff@lims.demo`, `staff2.labstaff@lims.demo`, `staff3.labstaff@lims.demo` |
+| ANALYST | `analyst1.analyst@lims.demo`, `analyst2.analyst@lims.demo`, `analyst3.analyst@lims.demo` |
+| REVIEWER | `reviewer1.reviewer@lims.demo`, `reviewer2.reviewer@lims.demo`, `reviewer3.reviewer@lims.demo` |
+
+The old `staff@lims.demo`, `analyst@lims.demo` and `reviewer@lims.demo`
+accounts are deactivated and can no longer sign in.
+
+Accounts follow the readable `<name>.<role>@lims.demo` convention. Email is
+only a naming convention — authorization always uses the user's assigned role.
 
 Seeded samples cover `REGISTERED`, `TESTS_ASSIGNED`, `IN_TESTING`,
 `UNDER_REVIEW` and `APPROVED` states.
+
+## Frontend UI
+
+The web app uses Next.js 14 App Router with a dark shadcn/ui-style component
+system built on Tailwind CSS 3 (no MUI). Shared primitives live in
+`frontend/components/ui` and the role-aware navigation shell lives in
+`frontend/components/app-shell.tsx`.
+
+| Route | Who sees it | Purpose |
+| --- | --- | --- |
+| `/login` | Public | Sign in with email and password |
+| `/` | All signed-in roles | Dashboard with counts and quick actions |
+| `/samples` | All (role-scoped) | Sample list with search, status/priority filters, paging, staff/reviewer columns and ADMIN bulk **Assign** |
+| `/samples/register` | LAB_STAFF | Register a sample |
+| `/samples/[code]` | All (role-scoped) | Sample detail by LAB code (e.g. `/samples/LAB-2026-000001`), staff/reviewer assignment (ADMIN), assigned tests and test/analyst assignment (ADMIN) |
+| `/samples/[code]/edit` | LAB_STAFF | Edit a `REGISTERED` sample |
+| `/tests` | All (role-scoped) | Test assignments with search, status filter and out-of-spec flags |
+| `/tests/[id]` | All (role-scoped) | Test detail, result, revision history and attachments |
+| `/tests/[id]/results` | Assigned ANALYST | Save draft, submit results and upload supporting documents |
+| `/tests/[id]/review` | REVIEWER | Approve, reject or request correction |
+| `/attachments` | All signed-in roles | Look up a test's attachments, upload, download, delete |
+| `/reports` | All signed-in roles | Report-ready approved samples (PDF API pending) |
+| `/customers` | ADMIN, LAB_STAFF | Customer directory with create/edit |
+| `/test-definitions` | All read; ADMIN edit | Test catalogue and parameter editor (Numeric, Text or Qualitative with configurable options such as Positive / Negative / Undefined) |
+| `/users` | ADMIN | User administration |
+| `/activity-logs` | ADMIN | Audit trail viewer with filters |
+
+To verify locally after `npm run dev`: sign in as each demo role and confirm the
+sidebar links match the table above; as `staff1.labstaff@lims.demo` register a
+sample (it is automatically assigned to that staff member); as
+`admin@lims.demo` assign the sample's lab staff and reviewer, then assign a test
+to `analyst1.analyst@lims.demo`; as the analyst save and submit the result; as
+the assigned reviewer approve it. The Samples list also supports selecting
+multiple samples and applying one staff member / reviewer via **Assign
+selected**. Use `admin@lims.demo` to browse users, test definitions and activity
+logs.
 
 ## Authentication API
 
@@ -179,11 +230,14 @@ All routes below require a Bearer access token. List endpoints use
 | POST | `/api/test-definitions` | ADMIN | Code normalised to upper case, parameters required |
 | PATCH | `/api/test-definitions/{id}` | ADMIN | Update metadata, replace parameters, deactivate/reactivate |
 | GET | `/api/activity-logs` | ADMIN | Read-only audit list |
-| GET | `/api/samples` | All signed-in (scoped) | Filters: `search`, `status`, `priority`, `customerId`, `registeredFrom`, `registeredTo` |
+| GET | `/api/samples` | All signed-in (scoped) | Filters: `search`, `status`, `priority`, `customerId`, `staffId`, `reviewerId`, `registeredFrom`, `registeredTo` |
 | GET | `/api/samples/{id}` | All signed-in (scoped) | Detail with tests and snapshots |
-| POST | `/api/samples` | LAB_STAFF | Register a sample |
+| GET | `/api/samples/by-code/{code}` | All signed-in (scoped) | Detail looked up by LAB code (used by UI URLs) |
+| POST | `/api/samples` | LAB_STAFF | Register a sample (auto-assigns the registering staff as custodian) |
 | PATCH | `/api/samples/{id}` | LAB_STAFF | Edit while `REGISTERED`; requires `version` |
-| POST | `/api/samples/{id}/tests` | LAB_STAFF | Assign tests/analysts; requires `version` |
+| PATCH | `/api/samples/{id}/assignment` | ADMIN | Assign/reassign sample lab staff and reviewer; requires `version` |
+| POST | `/api/samples/bulk-assignment` | ADMIN | Bulk assign staff and/or reviewer to selected `sampleIds` |
+| POST | `/api/samples/{id}/tests` | ADMIN | Assign tests/analysts; requires `version` |
 | GET | `/api/sample-tests` | All signed-in (scoped) | List tests; filters: `search`, `status`, `sampleId` |
 | GET | `/api/sample-tests/{id}` | All signed-in (scoped) | Test detail with working result and revisions |
 | PUT | `/api/sample-tests/{id}/result` | Assigned ANALYST | Save draft result values; requires `version` |
@@ -230,10 +284,23 @@ All routes below require a Bearer access token. List endpoints use
   - `quantity` must be positive with up to 3 decimal places. New samples start
     as `REGISTERED` with `version: 1`.
 - **Visibility**:
-  - ADMIN, LAB_STAFF and REVIEWER can read all samples.
-  - ANALYST can list and open only samples that have at least one test assigned
-    to them (other samples return `404`).
-  - Only LAB_STAFF can register samples, edit them or assign tests.
+  - ADMIN reads all samples.
+  - LAB_STAFF reads only samples where they are the assigned staff member
+    (`staffId = me`). Registering a sample auto-assigns the registering staff.
+  - ANALYST reads only samples with at least one test assigned to them.
+  - REVIEWER reads samples assigned to them (`reviewerId = me`) plus the
+    unassigned pool (`reviewerId = null`); once ADMIN assigns a reviewer, other
+    reviewers cannot see or review the sample.
+  - Only LAB_STAFF can register or edit samples. Only ADMIN can assign sample
+    staff/reviewer and assign tests/analysts (including retests).
+- **Assignment** (`PATCH /api/samples/{id}/assignment`):
+  - Body `{ version, staffId?, reviewerId? }` — staff must be an active
+    `LAB_STAFF` user, reviewer an active `REVIEWER` user; `null` clears.
+  - One lab staff and one reviewer per sample. Blocked after `APPROVED` /
+    `REPORT_GENERATED`. Requires the current `version`.
+  - Bulk `POST /api/samples/bulk-assignment` with `{ sampleIds, staffId?, reviewerId? }`
+    applies the same change to each sample; final-state samples are returned in
+    `skipped` with a reason. Audited as `SAMPLE_ASSIGNED`.
 - **Editing** (`PATCH /api/samples/{id}`):
   - Allowed only while the sample is `REGISTERED`; afterwards returns
     `409 INVALID_TRANSITION`.
@@ -263,11 +330,13 @@ All routes below require a Bearer access token. List endpoints use
 
 - **Endpoints**:
   - `GET /api/sample-tests` — paginated list, most recently updated first.
-    ANALYST sees only tests assigned to them; ADMIN, LAB_STAFF and REVIEWER see
-    all. Filters: `search` (test/sample code or name), `status`, `sampleId`.
+    ADMIN sees all; ANALYST sees tests assigned to them; LAB_STAFF sees tests on
+    samples assigned to them; REVIEWER sees tests on their assigned samples plus
+    unassigned ones. Filters: `search` (test/sample code or name), `status`,
+    `sampleId`.
   - `GET /api/sample-tests/{id}` — includes the frozen snapshot, working
     `result` (or `null`) and all `revisions`. Same role scoping as the list;
-    analysts cannot see tests assigned to someone else (`404`).
+    tests outside the viewer's scope return `404`.
   - `PUT /api/sample-tests/{id}/result` — save draft (ANALYST only, assigned).
   - `POST /api/sample-tests/{id}/submit` — submit draft (ANALYST only, assigned).
 - **Draft result**:
@@ -335,7 +404,7 @@ All routes below require a Bearer access token. List endpoints use
     submit; each submission creates a new `ResultRevision`
     (`revisionNumber` 1, 2, …) while earlier revisions keep their frozen
     snapshot, decision, reviewer and comment.
-- **Retest assignment** (`POST /api/samples/{id}/tests`, `LAB_STAFF` only):
+- **Retest assignment** (`POST /api/samples/{id}/tests`, `ADMIN` only):
   - A definition that already has an active test can be requested again only
     when that active test is `REJECTED`; otherwise `409 CONFLICT`. The new
     test stores `supersedesId` pointing at the rejected test (unique →
@@ -372,12 +441,13 @@ All routes below require a Bearer access token. List endpoints use
 | Manage users | Yes | No | No | No |
 | Manage test definitions | Yes | No | No | No |
 | View activity logs | Yes | No | No | No |
-| Register/edit samples, assign tests | No | Yes | No | No |
-| Read all samples | Yes | Yes | Own assigned only | Yes |
-| List/read tests and results | Yes | Yes | Own assigned only | Yes |
+| Register/edit samples | No | Yes | No | No |
+| Assign sample staff/reviewer and tests/analysts | Yes | No | No | No |
+| Read samples | All | Own assigned only | Samples with own tests only | Assigned + unassigned pool |
+| List/read tests and results | All | Own samples only | Own assigned only | Assigned + unassigned pool |
 | Save drafts and submit results | No | No | Own assigned only | No |
-| Review results (approve/reject/request correction) | No | No | No | Yes |
-| Assign retests after rejection | No | Yes | No | No |
+| Review results (approve/reject/request correction) | No | No | No | Assigned reviewer only (or any reviewer while unassigned) |
+| Assign retests after rejection | Yes | No | No | No |
 
 ## Useful scripts
 

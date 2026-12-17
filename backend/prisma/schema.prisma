@@ -47,6 +47,7 @@ enum SampleTestStatus {
 enum TestDataType {
   NUMERIC
   TEXT
+  QUALITATIVE
 }
 
 enum ReviewDecision {
@@ -55,28 +56,20 @@ enum ReviewDecision {
   CORRECTION_REQUESTED
 }
 
-model Role {
-  id          Int      @id @default(autoincrement())
-  name        RoleName @unique
-  description String?  @db.VarChar(255)
-  users       User[]
-
-  @@map("roles")
-}
-
 model User {
   id           Int      @id @default(autoincrement())
   email        String   @unique @db.VarChar(191)
   passwordHash String   @db.VarChar(255)
   fullName     String   @db.VarChar(150)
-  roleId       Int
+  roleName     RoleName
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  role               Role             @relation(fields: [roleId], references: [id], onDelete: Restrict)
   refreshTokens      RefreshToken[]
   createdSamples     Sample[]         @relation("SampleCreatedBy")
+  staffSamples       Sample[]         @relation("SampleStaff")
+  reviewSamples      Sample[]         @relation("SampleReviewer")
   assignedTests      SampleTest[]     @relation("SampleTestAnalyst")
   assignedTestsBy    SampleTest[]     @relation("SampleTestAssignedBy")
   enteredResults     TestResult[]     @relation("TestResultEnteredBy")
@@ -87,7 +80,7 @@ model User {
   activityLogs       ActivityLog[]
   createdDefinitions TestDefinition[] @relation("TestDefinitionCreatedBy")
 
-  @@index([roleId])
+  @@index([roleName])
   @@index([isActive])
   @@map("users")
 }
@@ -151,11 +144,15 @@ model Sample {
   version           Int            @default(1)
   registeredAt      DateTime       @default(now())
   createdById       Int
+  staffId           Int?
+  reviewerId        Int?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
   customer  Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   createdBy User         @relation("SampleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  staff     User?        @relation("SampleStaff", fields: [staffId], references: [id], onDelete: Restrict)
+  reviewer  User?        @relation("SampleReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
   tests     SampleTest[]
   reports   Report[]
 
@@ -164,6 +161,8 @@ model Sample {
   @@index([registeredAt])
   @@index([customerId])
   @@index([priority])
+  @@index([staffId])
+  @@index([reviewerId])
   @@map("samples")
 }
 
@@ -196,6 +195,7 @@ model TestParameter {
   dataType         TestDataType
   minValue         Decimal?     @db.Decimal(18, 6)
   maxValue         Decimal?     @db.Decimal(18, 6)
+  options          Json?
   sortOrder        Int          @default(0)
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt

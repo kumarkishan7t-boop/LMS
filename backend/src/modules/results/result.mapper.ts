@@ -8,7 +8,16 @@ import type {
 } from "./result.schema";
 
 export const sampleTestInclude = {
-  sample: { select: { id: true, code: true, name: true, status: true } },
+  sample: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      status: true,
+      staffId: true,
+      reviewerId: true,
+    },
+  },
   analyst: { select: { id: true, fullName: true, email: true } },
   assignedBy: { select: { id: true, fullName: true } },
   result: {

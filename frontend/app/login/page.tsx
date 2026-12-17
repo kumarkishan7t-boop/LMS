@@ -1,17 +1,30 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Paper, Stack, TextField, Typography } from "@mui/material";
-import ScienceIcon from "@mui/icons-material/Science";
-import Link from "next/link";
+import { FlaskConical } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth-context";
+import { errorMessage } from "@/lib/format";
 
 const loginFormSchema = z.object({
-  email: z.string().trim().min(1, "Email is required").email("Enter a valid email address"),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email is required")
+    .email("Enter a valid email address"),
   password: z.string().min(1, "Password is required"),
 });
 
@@ -19,8 +32,14 @@ type LoginFormValues = z.infer<typeof loginFormSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { status, login } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (status === "authenticated") {
+      router.replace("/");
+    }
+  }, [status, router]);
 
   const {
     register,
@@ -37,73 +56,78 @@ export default function LoginPage() {
       await login(values.email, values.password);
       router.replace("/");
     } catch (error) {
-      setServerError(
-        error instanceof Error ? error.message : "Unable to sign in. Please try again.",
-      );
+      setServerError(errorMessage(error, "Unable to sign in. Please try again."));
     }
   });
 
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <Paper elevation={0} className="w-full max-w-md border border-slate-200 p-8">
-        <Stack spacing={3}>
-          <Box className="flex items-center gap-3">
-            <ScienceIcon color="primary" fontSize="large" />
-            <Box>
-              <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
-                Sign in
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Laboratory sample management
-              </Typography>
-            </Box>
-          </Box>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-background to-primary/10 p-6">
+      <Card className="w-full max-w-md border-border/80 shadow-2xl">
+        <CardHeader className="space-y-2">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <FlaskConical className="h-6 w-6" />
+            </div>
+            <div>
+              <CardTitle className="text-xl">Sign in to LIMS</CardTitle>
+              <CardDescription>Laboratory sample management</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {serverError ? (
+            <Alert variant="destructive">{serverError}</Alert>
+          ) : null}
 
-          {serverError ? <Alert severity="error">{serverError}</Alert> : null}
-
-          <Box component="form" onSubmit={onSubmit} noValidate>
-            <Stack spacing={2}>
-              <TextField
-                label="Email"
+          <form onSubmit={onSubmit} noValidate className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
                 type="email"
                 autoComplete="username"
                 autoFocus
-                fullWidth
-                error={Boolean(errors.email)}
-                helperText={errors.email?.message}
+                placeholder="you@lab.example"
                 {...register("email")}
               />
-              <TextField
-                label="Password"
+              {errors.email ? (
+                <p className="text-xs text-red-400">{errors.email.message}</p>
+              ) : null}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
                 type="password"
                 autoComplete="current-password"
-                fullWidth
-                error={Boolean(errors.password)}
-                helperText={errors.password?.message}
+                placeholder="••••••••"
                 {...register("password")}
               />
-              <Button
-                type="submit"
-                variant="contained"
-                size="large"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? "Signing in…" : "Sign in"}
-              </Button>
-            </Stack>
-          </Box>
+              {errors.password ? (
+                <p className="text-xs text-red-400">{errors.password.message}</p>
+              ) : null}
+            </div>
 
-          <Alert severity="info">
-            Demo accounts: <code>admin@lims.demo</code>, <code>staff@lims.demo</code>,{" "}
-            <code>analyst@lims.demo</code>, <code>reviewer@lims.demo</code> — password{" "}
-            <code>LimsDemo!2026</code>.
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+
+          <Alert variant="info" className="text-xs leading-relaxed">
+            <p className="mb-1 font-medium">Demo accounts</p>
+            <div className="grid gap-1 font-mono">
+              <span>admin@lims.demo</span>
+              <span>staff@lims.demo</span>
+              <span>analyst@lims.demo</span>
+              <span>reviewer@lims.demo</span>
+            </div>
+            <p className="mt-1">
+              Password: <span className="font-mono">LimsDemo!2026</span>
+            </p>
           </Alert>
-
-          <Typography variant="body2">
-            <Link href="/">Back to home</Link>
-          </Typography>
-        </Stack>
-      </Paper>
+        </CardContent>
+      </Card>
     </main>
   );
 }

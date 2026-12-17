@@ -54,7 +54,7 @@ export const resultValueDtoSchema = z.object({
   id: z.number().int(),
   parameterName: z.string(),
   unit: z.string().nullable(),
-  dataType: z.enum(["NUMERIC", "TEXT"]),
+  dataType: z.enum(["NUMERIC", "TEXT", "QUALITATIVE"]),
   minValue: z.string().nullable(),
   maxValue: z.string().nullable(),
   valueText: z.string(),

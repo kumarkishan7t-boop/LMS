@@ -65,7 +65,11 @@ async function rawRequest(
   init: RequestInit = {},
 ): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("Content-Type")) {
+  if (
+    init.body &&
+    !(init.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
     headers.set("Content-Type", "application/json");
   }
   if (accessToken) {
@@ -116,6 +120,32 @@ export async function apiRequest<T>(
   }
 
   return parseResponse<T>(response);
+}
+
+/** Download a binary resource (e.g. attachment) with auth + automatic refresh. */
+export async function apiDownload(
+  path: string,
+  allowRetry = true,
+): Promise<Blob> {
+  const response = await rawRequest(path, { method: "GET" });
+
+  if (response.status === 401 && allowRetry && path !== "/api/auth/refresh") {
+    await refreshSession();
+    return apiDownload(path, false);
+  }
+
+  if (!response.ok) {
+    let message = `Download failed with status ${response.status}`;
+    try {
+      const body = (await response.json()) as { message?: string };
+      if (body?.message) message = body.message;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new ApiError(response.status, "DOWNLOAD_FAILED", message);
+  }
+
+  return response.blob();
 }
 
 export async function login(

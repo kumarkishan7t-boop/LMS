@@ -28,8 +28,8 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
         id: true,
         email: true,
         fullName: true,
+        roleName: true,
         isActive: true,
-        role: { select: { name: true } },
       },
     });
 
@@ -41,7 +41,7 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
-      role: user.role.name,
+      role: user.roleName,
     };
 
     next();

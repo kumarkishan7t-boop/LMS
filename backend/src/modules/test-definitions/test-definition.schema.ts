@@ -2,7 +2,7 @@ import { z } from "zod";
 import { paginationFields, paginationMetaSchema } from "../../common/pagination";
 import { decimalValueSchema } from "../../common/validation";
 
-export const testDataTypeSchema = z.enum(["NUMERIC", "TEXT"]);
+export const testDataTypeSchema = z.enum(["NUMERIC", "TEXT", "QUALITATIVE"]);
 
 function toMicros(value: string | number): bigint {
   const text = String(value).trim();
@@ -22,6 +22,10 @@ export const testParameterInputSchema = z
     dataType: testDataTypeSchema,
     minValue: decimalValueSchema.optional(),
     maxValue: decimalValueSchema.optional(),
+    options: z
+      .array(z.string().trim().min(1, "Options cannot be blank").max(100))
+      .max(50, "A parameter cannot have more than 50 options")
+      .optional(),
     sortOrder: z.number().int().min(0).max(9999).optional(),
   })
   .superRefine((parameter, ctx) => {
@@ -29,6 +33,7 @@ export const testParameterInputSchema = z
       parameter.minValue !== undefined && String(parameter.minValue).trim() !== "";
     const hasMax =
       parameter.maxValue !== undefined && String(parameter.maxValue).trim() !== "";
+    const options = parameter.options ?? [];
 
     if (parameter.dataType === "NUMERIC") {
       if (!hasMin) {
@@ -57,21 +62,57 @@ export const testParameterInputSchema = z
           message: "Maximum value must be greater than or equal to minimum value",
         });
       }
-    } else {
-      if (hasMin) {
+      if (options.length > 0) {
         ctx.addIssue({
           code: "custom",
-          path: ["minValue"],
-          message: "Text parameters cannot define a minimum value",
+          path: ["options"],
+          message: "Numeric parameters cannot define options",
         });
       }
-      if (hasMax) {
+      return;
+    }
+
+    if (hasMin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["minValue"],
+        message: "Only numeric parameters can define a minimum value",
+      });
+    }
+    if (hasMax) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["maxValue"],
+        message: "Only numeric parameters can define a maximum value",
+      });
+    }
+
+    if (parameter.dataType === "QUALITATIVE") {
+      if (options.length < 2) {
         ctx.addIssue({
           code: "custom",
-          path: ["maxValue"],
-          message: "Text parameters cannot define a maximum value",
+          path: ["options"],
+          message: "Qualitative parameters require at least two options",
         });
       }
+      const seen = new Set<string>();
+      options.forEach((option, index) => {
+        const key = option.trim().toLowerCase();
+        if (seen.has(key)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["options", index],
+            message: "Duplicate option",
+          });
+        }
+        seen.add(key);
+      });
+    } else if (options.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["options"],
+        message: "Text parameters cannot define options",
+      });
     }
   });
 
@@ -132,6 +173,7 @@ export const testParameterDtoSchema = z.object({
   dataType: testDataTypeSchema,
   minValue: z.string().nullable(),
   maxValue: z.string().nullable(),
+  options: z.array(z.string()).nullable(),
   sortOrder: z.number().int(),
 });
 

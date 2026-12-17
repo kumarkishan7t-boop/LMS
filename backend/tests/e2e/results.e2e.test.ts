@@ -10,7 +10,9 @@ function dateOffset(days: number): string {
   const date = new Date();
   date.setUTCHours(0, 0, 0, 0);
   date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+  const iso = date.toISOString().slice(0, 10);
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
 }
 
 const cleanup = {
@@ -86,9 +88,9 @@ describe("Result entry and submission (e2e)", () => {
   beforeAll(async () => {
     await prisma.$connect();
     admin = await login("admin@lims.demo");
-    staff = await login("staff@lims.demo");
-    analyst = await login("analyst@lims.demo");
-    reviewer = await login("reviewer@lims.demo");
+    staff = await login("staff1.labstaff@lims.demo");
+    analyst = await login("analyst1.analyst@lims.demo");
+    reviewer = await login("reviewer1.reviewer@lims.demo");
 
     const customer = await prisma.customer.findFirst({
       where: { isActive: true },
@@ -134,7 +136,7 @@ describe("Result entry and submission (e2e)", () => {
 
     const assigned = await request(app)
       .post(`/api/samples/${sampleId}/tests`)
-      .set(bearer(staff.token))
+      .set(bearer(admin.token))
       .send({
         version: 1,
         tests: [
@@ -699,7 +701,7 @@ describe("Result entry and submission (e2e)", () => {
       const submitted = testLogs.body.data.find(
         (log: { action: string }) => log.action === "RESULT_SUBMITTED",
       );
-      expect(submitted.actor.email).toBe("analyst@lims.demo");
+      expect(submitted.actor.email).toBe("analyst1.analyst@lims.demo");
       expect(submitted.before).toMatchObject({
         status: "DRAFT",
         version: 5,

@@ -11,12 +11,21 @@ export function normalizeSnapshot(value: Prisma.JsonValue): SnapshotParameter[] 
   }
   return value.map((item) => {
     const parameter = (item ?? {}) as Record<string, unknown>;
+    const dataType =
+      parameter.dataType === "TEXT"
+        ? "TEXT"
+        : parameter.dataType === "QUALITATIVE"
+          ? "QUALITATIVE"
+          : "NUMERIC";
     return {
       name: String(parameter.name ?? ""),
       unit: parameter.unit == null ? null : String(parameter.unit),
-      dataType: parameter.dataType === "TEXT" ? "TEXT" : "NUMERIC",
+      dataType,
       minValue: parameter.minValue == null ? null : String(parameter.minValue),
       maxValue: parameter.maxValue == null ? null : String(parameter.maxValue),
+      options: Array.isArray(parameter.options)
+        ? parameter.options.map((option) => String(option))
+        : null,
       sortOrder:
         typeof parameter.sortOrder === "number"
           ? parameter.sortOrder

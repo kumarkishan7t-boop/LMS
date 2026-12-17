@@ -21,7 +21,7 @@ type DatabaseUser = {
   email: string;
   fullName: string;
   isActive: boolean;
-  role: { name: RoleName };
+  roleName: RoleName;
 };
 
 export type LoginResult = {
@@ -37,7 +37,7 @@ function toAuthUser(user: DatabaseUser): AuthUserDto {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
-    role: user.role.name,
+    role: user.roleName,
   };
 }
 
@@ -76,7 +76,14 @@ async function login(
 ): Promise<LoginResult> {
   const user = await prisma.user.findUnique({
     where: { email: input.email },
-    include: { role: true },
+    select: {
+      id: true,
+      email: true,
+      fullName: true,
+      passwordHash: true,
+      isActive: true,
+      roleName: true,
+    },
   });
 
   if (!user || !user.isActive) {
@@ -92,7 +99,7 @@ async function login(
     throw new UnauthenticatedError("Invalid email or password");
   }
 
-  const access = issueAccessToken({ id: user.id, role: user.role.name });
+  const access = issueAccessToken({ id: user.id, role: user.roleName });
   const session = await createSession(user.id, meta);
 
   return {
@@ -114,9 +121,7 @@ async function refresh(
 
   const stored = await prisma.refreshToken.findUnique({
     where: { tokenHash: hashRefreshToken(rawRefreshToken) },
-    include: {
-      user: { include: { role: true } },
-    },
+    include: { user: true },
   });
 
   if (!stored) {
@@ -178,7 +183,7 @@ async function refresh(
 
   const access = issueAccessToken({
     id: stored.user.id,
-    role: stored.user.role.name,
+    role: stored.user.roleName,
   });
 
   return {

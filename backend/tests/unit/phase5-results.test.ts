@@ -20,6 +20,7 @@ const snapshot: SnapshotParameter[] = [
     dataType: "NUMERIC",
     minValue: "0",
     maxValue: "10",
+    options: null,
     sortOrder: 1,
   },
   {
@@ -28,6 +29,7 @@ const snapshot: SnapshotParameter[] = [
     dataType: "NUMERIC",
     minValue: "6.5",
     maxValue: "8.5",
+    options: null,
     sortOrder: 2,
   },
   {
@@ -36,6 +38,7 @@ const snapshot: SnapshotParameter[] = [
     dataType: "TEXT",
     minValue: null,
     maxValue: null,
+    options: null,
     sortOrder: 3,
   },
 ];
@@ -120,6 +123,44 @@ describe("buildResultValues", () => {
         sortOrder: 3,
       },
     ]);
+  });
+
+  it("accepts only configured options for qualitative parameters", () => {
+    const qualitativeSnapshot: SnapshotParameter[] = [
+      {
+        name: "Salmonella",
+        unit: null,
+        dataType: "QUALITATIVE",
+        minValue: null,
+        maxValue: null,
+        options: ["Negative", "Positive", "Undefined"],
+        sortOrder: 1,
+      },
+    ];
+    const selected = buildResultValues(qualitativeSnapshot, [
+      { parameterName: "Salmonella", value: "positive" },
+    ]);
+    expect(selected).toEqual([
+      {
+        parameterName: "Salmonella",
+        unit: null,
+        dataType: "QUALITATIVE",
+        minValue: null,
+        maxValue: null,
+        valueText: "Positive",
+        valueNumeric: null,
+        isOutOfSpec: false,
+        sortOrder: 1,
+      },
+    ]);
+    expectValidationError(() =>
+      buildResultValues(qualitativeSnapshot, [
+        { parameterName: "Salmonella", value: "Maybe" },
+      ]),
+    );
+    expectValidationError(() =>
+      buildResultValues(qualitativeSnapshot, [], { requireAll: true }),
+    );
   });
 
   it("accepts partial drafts when completeness is not required", () => {

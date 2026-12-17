@@ -27,6 +27,7 @@ type ParameterRow = {
   dataType: TestDataType;
   minValue: Prisma.Decimal | null;
   maxValue: Prisma.Decimal | null;
+  options: Prisma.JsonValue | null;
   sortOrder: number;
 };
 
@@ -67,6 +68,9 @@ function toDto(definition: DefinitionRow): TestDefinitionDto {
         dataType: parameter.dataType,
         minValue: parameter.minValue?.toFixed() ?? null,
         maxValue: parameter.maxValue?.toFixed() ?? null,
+        options: Array.isArray(parameter.options)
+          ? parameter.options.map((option) => String(option))
+          : null,
         sortOrder: parameter.sortOrder,
       })),
   };
@@ -86,6 +90,7 @@ function auditSnapshot(definition: TestDefinitionDto) {
       dataType: parameter.dataType,
       minValue: parameter.minValue,
       maxValue: parameter.maxValue,
+      options: parameter.options,
       sortOrder: parameter.sortOrder,
     })),
   };
@@ -103,6 +108,10 @@ function toParameterCreate(parameter: TestParameterInput, index: number) {
     maxValue: numeric
       ? new Prisma.Decimal(optionalDecimal(parameter.maxValue) as string)
       : null,
+    options:
+      parameter.dataType === "QUALITATIVE"
+        ? ((parameter.options ?? []).map((option) => option.trim()) as Prisma.InputJsonValue)
+        : Prisma.DbNull,
     sortOrder: parameter.sortOrder ?? index + 1,
   };
 }

@@ -1,13 +1,17 @@
 import { Router } from "express";
+import multer from "multer";
 import { asyncHandler } from "../../common/async-handler";
 import { z } from "zod";
-import { idParamSchema } from "../../common/pagination";
 import { RoleName } from "@prisma/client";
 import { authenticate } from "../../middleware/authenticate";
 import { authorize } from "../../middleware/authorize";
 import { validate } from "../../middleware/validate";
-import { attachmentUploadSchema } from "./attachment.schema";
 import * as controller from "./attachment.controller";
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 
 // Attachment params schema
 const sampleTestIdParamSchema = z.object({ sampleTestId: z.coerce.number().int().positive() });
@@ -24,24 +28,25 @@ attachmentRouter.use(authenticate);
 
 // Any signed-in user can list attachments for a sample test they can read
 attachmentRouter.get(
-  "/:sampleTestId",
+  "/:sampleTestId/attachments",
   validate({ params: sampleTestIdParamSchema, query: z.object({ search: z.string().trim().max(100).optional() }) }),
   asyncHandler(controller.listAttachments),
 );
 
 // Only the uploader, LAB_STAFF, REVIEWER, or ADMIN can upload
 attachmentRouter.post(
-  "/:sampleTestId",
+  "/:sampleTestId/attachments",
+  upload.single("file"),
   authorize(RoleName.ANALYST, RoleName.LAB_STAFF, RoleName.REVIEWER, RoleName.ADMIN),
-  validate({ params: sampleTestIdParamSchema, body: attachmentUploadSchema }),
+  validate({ params: sampleTestIdParamSchema }),
   asyncHandler(controller.uploadAttachment),
 );
 
 // Only the uploader, LAB_STAFF, REVIEWER, or ADMIN can delete
 attachmentRouter.delete(
-  "/:attachmentId",
+  "/:sampleTestId/attachments/:attachmentId",
   authorize(RoleName.ANALYST, RoleName.LAB_STAFF, RoleName.REVIEWER, RoleName.ADMIN),
-  validate({ params: attachmentIdParamSchema }),
+  validate({ params: sampleTestIdParamSchema.merge(attachmentIdParamSchema) }),
   asyncHandler(controller.removeAttachment),
 );
 

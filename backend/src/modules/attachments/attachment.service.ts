@@ -98,7 +98,7 @@ export function createAttachmentService() {
       return { id: created.id, storedName, mimeType: created.mimeType, sizeBytes: created.sizeBytes };
     },
 
-    async listAttachments(sampleTestId: number, viewerRole: RoleName): Promise<Array<{ id: number; storedName: string; mimeType: string; sizeBytes: number; uploadedAt: Date }>> {
+    async listAttachments(sampleTestId: number, viewerRole: RoleName): Promise<Array<{ id: number; storedName: string; mimeType: string; sizeBytes: number; uploadedAt: Date; uploadedBy: { id: number; fullName: string } }>> {
       const attachments = await prisma.attachment.findMany({
         where: { sampleTestId },
         orderBy: { createdAt: "desc" },
@@ -111,6 +111,7 @@ export function createAttachmentService() {
         mimeType: a.mimeType,
         sizeBytes: a.sizeBytes,
         uploadedAt: a.createdAt,
+        uploadedBy: a.uploadedBy,
       }));
     },
 

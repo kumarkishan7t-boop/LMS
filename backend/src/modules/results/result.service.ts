@@ -68,6 +68,12 @@ async function listTests(query: ResultListQuery, viewer: ResultViewer) {
 
   if (viewer.role === RoleName.ANALYST) {
     and.push({ analystId: viewer.id });
+  } else if (viewer.role === RoleName.LAB_STAFF) {
+    and.push({ sample: { staffId: viewer.id } });
+  } else if (viewer.role === RoleName.REVIEWER) {
+    and.push({
+      sample: { OR: [{ reviewerId: viewer.id }, { reviewerId: null }] },
+    });
   }
 
   const search = query.search?.trim();
@@ -123,8 +129,18 @@ async function getTest(
     throw new NotFoundError("Test assignment not found");
   }
 
-  // Analysts only see tests assigned to them; do not reveal others.
+  // Do not reveal tests outside the viewer's queue.
   if (viewer.role === RoleName.ANALYST && test.analystId !== viewer.id) {
+    throw new NotFoundError("Test assignment not found");
+  }
+  if (viewer.role === RoleName.LAB_STAFF && test.sample.staffId !== viewer.id) {
+    throw new NotFoundError("Test assignment not found");
+  }
+  if (
+    viewer.role === RoleName.REVIEWER &&
+    test.sample.reviewerId !== null &&
+    test.sample.reviewerId !== viewer.id
+  ) {
     throw new NotFoundError("Test assignment not found");
   }
 

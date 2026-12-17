@@ -417,6 +417,23 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "get",
+  path: "/api/samples/by-code/{code}",
+  tags: ["Samples"],
+  summary: "Get a sample by its LAB code (role-scoped)",
+  description:
+    "Human-friendly lookup used by the web UI, e.g. /api/samples/by-code/LAB-2026-000001. Accepts the code case-insensitively.",
+  security: bearer,
+  request: {
+    params: z.object({ code: z.string().trim().min(1).max(40) }),
+  },
+  responses: {
+    200: ok("Sample detail", z.object({ data: sampleDetailDtoSchema })),
+    ...crudErrors,
+  },
+});
+
+registry.registerPath({
   method: "patch",
   path: "/api/samples/{id}",
   tags: ["Samples"],

@@ -42,8 +42,8 @@ describe("Admin, customers, test definitions and audit logs (e2e)", () => {
   beforeAll(async () => {
     await prisma.$connect();
     admin = await login("admin@lims.demo");
-    analyst = await login("analyst@lims.demo");
-    staff = await login("staff@lims.demo");
+    analyst = await login("analyst1.analyst@lims.demo");
+    staff = await login("staff1.labstaff@lims.demo");
   });
 
   afterAll(async () => {

@@ -1,4 +1,5 @@
 import {
+  Prisma,
   PrismaClient,
   ReviewDecision,
   RoleName,
@@ -19,6 +20,7 @@ type ParameterSeed = {
   dataType: TestDataType;
   minValue?: string;
   maxValue?: string;
+  options?: string[];
   sortOrder: number;
 };
 
@@ -109,6 +111,20 @@ const definitions: DefinitionSeed[] = [
       },
     ],
   },
+  {
+    code: "MICRO-SALM",
+    name: "Salmonella Detection",
+    description: "Qualitative detection of Salmonella spp.",
+    method: "ISO 6579-1",
+    parameters: [
+      {
+        name: "Salmonella",
+        dataType: TestDataType.QUALITATIVE,
+        options: ["Negative", "Positive", "Undefined"],
+        sortOrder: 1,
+      },
+    ],
+  },
 ];
 
 function parameterSnapshot(definition: DefinitionSeed) {
@@ -118,6 +134,7 @@ function parameterSnapshot(definition: DefinitionSeed) {
     dataType: parameter.dataType,
     minValue: parameter.minValue ?? null,
     maxValue: parameter.maxValue ?? null,
+    options: parameter.options ?? null,
     sortOrder: parameter.sortOrder,
   }));
 }
@@ -131,22 +148,19 @@ async function main() {
     REVIEWER: "Review submitted results",
   };
 
-  const roleRecords = new Map<RoleName, { id: number }>();
-  for (const name of Object.values(RoleName)) {
-    const role = await prisma.role.upsert({
-      where: { name },
-      update: { description: roleDescriptions[name] },
-      create: { name, description: roleDescriptions[name] },
-      select: { id: true },
-    });
-    roleRecords.set(name, role);
-  }
-
   const users = [
+    // One administrator account.
     { email: "admin@lims.demo", fullName: "Ada Admin", role: RoleName.ADMIN },
-    { email: "staff@lims.demo", fullName: "Sam Staff", role: RoleName.LAB_STAFF },
-    { email: "analyst@lims.demo", fullName: "Ari Analyst", role: RoleName.ANALYST },
-    { email: "reviewer@lims.demo", fullName: "Riley Reviewer", role: RoleName.REVIEWER },
+    // Role-suffixed demo accounts: <name>.<role>@lims.demo
+    { email: "staff1.labstaff@lims.demo", fullName: "Sofia Staff", role: RoleName.LAB_STAFF },
+    { email: "staff2.labstaff@lims.demo", fullName: "Liam Staff", role: RoleName.LAB_STAFF },
+    { email: "staff3.labstaff@lims.demo", fullName: "Nora Staff", role: RoleName.LAB_STAFF },
+    { email: "analyst1.analyst@lims.demo", fullName: "Ari Analyst", role: RoleName.ANALYST },
+    { email: "analyst2.analyst@lims.demo", fullName: "Maya Analyst", role: RoleName.ANALYST },
+    { email: "analyst3.analyst@lims.demo", fullName: "Owen Analyst", role: RoleName.ANALYST },
+    { email: "reviewer1.reviewer@lims.demo", fullName: "Riley Reviewer", role: RoleName.REVIEWER },
+    { email: "reviewer2.reviewer@lims.demo", fullName: "Quinn Reviewer", role: RoleName.REVIEWER },
+    { email: "reviewer3.reviewer@lims.demo", fullName: "Tara Reviewer", role: RoleName.REVIEWER },
   ];
 
   const passwordHash = await bcrypt.hash(PASSWORD, 12);
@@ -156,19 +170,30 @@ async function main() {
       where: { email: user.email },
       update: {
         fullName: user.fullName,
-        roleId: roleRecords.get(user.role)!.id,
+        roleName: user.role,
         isActive: true,
       },
       create: {
         email: user.email,
         fullName: user.fullName,
         passwordHash,
-        roleId: roleRecords.get(user.role)!.id,
+        roleName: user.role,
       },
       select: { id: true },
     });
     userRecords.set(user.role, record);
   }
+
+  // Retire legacy demo accounts on existing databases; history is preserved
+  // because deactivation does not delete users or their audit references.
+  await prisma.user.updateMany({
+    where: {
+      email: {
+        in: ["staff@lims.demo", "analyst@lims.demo", "reviewer@lims.demo"],
+      },
+    },
+    data: { isActive: false },
+  });
 
   const adminId = userRecords.get(RoleName.ADMIN)!.id;
   const staffId = userRecords.get(RoleName.LAB_STAFF)!.id;
@@ -232,6 +257,9 @@ async function main() {
             dataType: parameter.dataType,
             minValue: parameter.minValue,
             maxValue: parameter.maxValue,
+            options: parameter.options
+              ? (parameter.options as Prisma.InputJsonValue)
+              : Prisma.DbNull,
             sortOrder: parameter.sortOrder,
           })),
         },
@@ -262,6 +290,7 @@ async function main() {
 
   const sampleBase = {
     createdById: staffId,
+    staffId,
     sampleType: "Food",
     unit: "g",
     condition: "Ambient",

@@ -25,10 +25,10 @@ const userSelect = {
   id: true,
   email: true,
   fullName: true,
+  roleName: true,
   isActive: true,
   createdAt: true,
   updatedAt: true,
-  role: { select: { name: true } },
 } satisfies Prisma.UserSelect;
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof userSelect }>;
@@ -38,7 +38,7 @@ function toDto(user: UserRow): UserDto {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
-    role: user.role.name,
+    role: user.roleName,
     isActive: user.isActive,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
@@ -65,7 +65,7 @@ async function listUsers(query: UserListQuery) {
     ];
   }
   if (query.role) {
-    where.role = { name: query.role };
+    where.roleName = query.role;
   }
   if (query.isActive !== undefined) {
     where.isActive = query.isActive === "true";
@@ -104,11 +104,6 @@ async function createUser(input: UserCreateInput, actorId: number): Promise<User
   const passwordHash = await bcrypt.hash(input.password, PASSWORD_HASH_ROUNDS);
 
   return prisma.$transaction(async (tx) => {
-    const role = await tx.role.findUnique({ where: { name: input.role } });
-    if (!role) {
-      throw new NotFoundError(`Role ${input.role} is not configured`);
-    }
-
     const existing = await tx.user.findUnique({ where: { email: input.email } });
     if (existing) {
       throw new ConflictError("A user with this email already exists");
@@ -119,7 +114,7 @@ async function createUser(input: UserCreateInput, actorId: number): Promise<User
         email: input.email,
         fullName: input.fullName,
         passwordHash,
-        roleId: role.id,
+        roleName: input.role,
         isActive: input.isActive ?? true,
       },
       select: userSelect,
@@ -166,7 +161,7 @@ async function updateUser(
       throw new NotFoundError("User not found");
     }
 
-    const currentRole = existing.role.name;
+    const currentRole = existing.roleName;
     const nextRole = input.role ?? currentRole;
     const nextActive = input.isActive ?? existing.isActive;
 
@@ -187,7 +182,7 @@ async function updateUser(
         where: {
           id: { not: id },
           isActive: true,
-          role: { name: RoleName.ADMIN },
+          roleName: RoleName.ADMIN,
         },
       });
       if (otherActiveAdmins === 0) {
@@ -204,21 +199,12 @@ async function updateUser(
       }
     }
 
-    let roleId: number | undefined;
-    if (input.role !== undefined && input.role !== currentRole) {
-      const role = await tx.role.findUnique({ where: { name: input.role } });
-      if (!role) {
-        throw new NotFoundError(`Role ${input.role} is not configured`);
-      }
-      roleId = role.id;
-    }
-
     const updated = await tx.user.update({
       where: { id },
       data: {
         email: input.email,
         fullName: input.fullName,
-        roleId,
+        roleName: input.role,
         isActive: input.isActive,
         passwordHash,
       },

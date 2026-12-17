@@ -10,7 +10,9 @@ function dateOffset(days: number): string {
   const date = new Date();
   date.setUTCHours(0, 0, 0, 0);
   date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+  const iso = date.toISOString().slice(0, 10);
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
 }
 
 const cleanup = {
@@ -55,9 +57,9 @@ describe("Samples and test assignment (e2e)", () => {
   beforeAll(async () => {
     await prisma.$connect();
     admin = await login("admin@lims.demo");
-    staff = await login("staff@lims.demo");
-    analyst = await login("analyst@lims.demo");
-    reviewer = await login("reviewer@lims.demo");
+    staff = await login("staff1.labstaff@lims.demo");
+    analyst = await login("analyst1.analyst@lims.demo");
+    reviewer = await login("reviewer1.reviewer@lims.demo");
 
     const customers = await prisma.customer.findMany({
       where: { isActive: true },
@@ -280,7 +282,7 @@ describe("Samples and test assignment (e2e)", () => {
         status: "REGISTERED",
         version: 1,
         tests: [],
-        createdBy: { id: staff.userId, fullName: "Sam Staff" },
+        createdBy: { id: staff.userId, fullName: "Sofia Staff" },
       });
       expect(typeof response.body.data.registeredAt).toBe("string");
 
@@ -460,27 +462,29 @@ describe("Samples and test assignment (e2e)", () => {
       expect(deactivated.status).toBe(200);
     });
 
-    it("restricts assignment to LAB_STAFF", async () => {
-      const response = await request(app)
-        .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(admin.token))
-        .send({
-          version: 2,
-          tests: [{ testDefinitionId: microDefinitionId, analystId: analyst.userId }],
-        });
-      expect(response.status).toBe(403);
+    it("restricts assignment to ADMIN", async () => {
+      for (const account of [staff, analyst, reviewer]) {
+        const response = await request(app)
+          .post(`/api/samples/${sampleId}/tests`)
+          .set(bearer(account.token))
+          .send({
+            version: 2,
+            tests: [{ testDefinitionId: microDefinitionId, analystId: analyst.userId }],
+          });
+        expect(response.status).toBe(403);
+      }
     });
 
     it("validates the assignment payload", async () => {
       const empty = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({ version: 2, tests: [] });
       expect(empty.status).toBe(400);
 
       const duplicate = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 2,
           tests: [
@@ -492,7 +496,7 @@ describe("Samples and test assignment (e2e)", () => {
 
       const unknownField = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 2,
           tests: [
@@ -509,7 +513,7 @@ describe("Samples and test assignment (e2e)", () => {
     it("rejects missing, inactive or wrongly-typed definitions and analysts", async () => {
       const missingDefinition = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 2,
           tests: [{ testDefinitionId: 999999999, analystId: analyst.userId }],
@@ -518,7 +522,7 @@ describe("Samples and test assignment (e2e)", () => {
 
       const inactiveDefinition = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 2,
           tests: [
@@ -530,7 +534,7 @@ describe("Samples and test assignment (e2e)", () => {
 
       const missingAnalyst = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 2,
           tests: [{ testDefinitionId: microDefinitionId, analystId: 999999999 }],
@@ -539,7 +543,7 @@ describe("Samples and test assignment (e2e)", () => {
 
       const wrongRole = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 2,
           tests: [{ testDefinitionId: microDefinitionId, analystId: admin.userId }],
@@ -560,7 +564,7 @@ describe("Samples and test assignment (e2e)", () => {
     it("rejects a stale version when assigning", async () => {
       const stale = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 1,
           tests: [{ testDefinitionId: microDefinitionId, analystId: analyst.userId }],
@@ -572,7 +576,7 @@ describe("Samples and test assignment (e2e)", () => {
     it("assigns tests with a frozen parameter snapshot and updates the status", async () => {
       const response = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 2,
           tests: [
@@ -596,8 +600,8 @@ describe("Samples and test assignment (e2e)", () => {
         testDefinitionId: microDefinitionId,
         snapshotName: "Total Viable Count",
         snapshotMethod: "ISO 4833-1",
-        analyst: { id: analyst.userId, email: "analyst@lims.demo" },
-        assignedBy: { id: staff.userId, fullName: "Sam Staff" },
+        analyst: { id: analyst.userId, email: "analyst1.analyst@lims.demo" },
+        assignedBy: { id: admin.userId, fullName: "Ada Admin" },
         supersedesId: null,
       });
       expect(micro.parameterSnapshot).toHaveLength(2);
@@ -636,7 +640,7 @@ describe("Samples and test assignment (e2e)", () => {
     it("lets more tests be assigned while TESTS_ASSIGNED and blocks duplicates", async () => {
       const added = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 3,
           tests: [{ testDefinitionId: moistureDefinitionId, analystId: analyst.userId }],
@@ -650,7 +654,7 @@ describe("Samples and test assignment (e2e)", () => {
 
       const duplicate = await request(app)
         .post(`/api/samples/${sampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 4,
           tests: [{ testDefinitionId: phDefinitionId, analystId: analyst.userId }],
@@ -709,7 +713,7 @@ describe("Samples and test assignment (e2e)", () => {
 
       const assigned = await request(app)
         .post(`/api/samples/${secondSampleId}/tests`)
-        .set(bearer(staff.token))
+        .set(bearer(admin.token))
         .send({
           version: 1,
           tests: [{ testDefinitionId: definitionId, analystId: analyst.userId }],
@@ -760,7 +764,7 @@ describe("Samples and test assignment (e2e)", () => {
       const registered = response.body.data.find(
         (log: { action: string }) => log.action === "SAMPLE_REGISTERED",
       );
-      expect(registered.actor.email).toBe("staff@lims.demo");
+      expect(registered.actor.email).toBe("staff1.labstaff@lims.demo");
       expect(registered.after).toMatchObject({ status: "REGISTERED", version: 1 });
 
       const assigned = response.body.data.find(

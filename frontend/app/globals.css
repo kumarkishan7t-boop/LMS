@@ -1,26 +1,50 @@
-@layer theme, base, mui, components, utilities;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-@import "tailwindcss";
-
-/*
- * Tailwind's preflight lives in the `base` layer. MUI's emotion styles are
- * emitted into the `mui` layer by AppRouterCacheProvider (enableCssLayer), so
- * MUI component styles win over preflight but can still be overridden by
- * Tailwind utilities in the `utilities` layer.
- */
 @layer base {
-  html,
-  body {
-    min-height: 100%;
+  :root {
+    --background: 222 47% 6%;
+    --foreground: 210 40% 98%;
+    --card: 222 42% 9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222 42% 9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 172 66% 45%;
+    --primary-foreground: 222 47% 6%;
+    --secondary: 217 33% 17%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217 33% 15%;
+    --muted-foreground: 215 20% 68%;
+    --accent: 217 33% 18%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217 33% 20%;
+    --input: 217 33% 22%;
+    --ring: 172 66% 45%;
+    --radius: 0.6rem;
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: dark;
   }
 
   body {
-    background: var(--mui-palette-background-default, #f6f7f8);
-    color: var(--mui-palette-text-primary, #171717);
+    @apply bg-background text-foreground antialiased;
+    min-height: 100vh;
+    font-family: var(--font-sans);
   }
 }
 
-@theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
 }

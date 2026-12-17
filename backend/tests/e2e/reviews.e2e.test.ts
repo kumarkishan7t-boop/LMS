@@ -10,7 +10,9 @@ function dateOffset(days: number): string {
   const date = new Date();
   date.setUTCHours(0, 0, 0, 0);
   date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+  const iso = date.toISOString().slice(0, 10);
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
 }
 
 const cleanup = {
@@ -75,7 +77,7 @@ describe("Technical review and retest (e2e)", () => {
   ) {
     return request(app)
       .post(`/api/samples/${sampleId}/tests`)
-      .set(bearer(staff.token))
+      .set(bearer(admin.token))
       .send({ version, tests });
   }
 
@@ -141,9 +143,9 @@ describe("Technical review and retest (e2e)", () => {
   beforeAll(async () => {
     await prisma.$connect();
     admin = await login("admin@lims.demo");
-    staff = await login("staff@lims.demo");
-    analyst = await login("analyst@lims.demo");
-    reviewer = await login("reviewer@lims.demo");
+    staff = await login("staff1.labstaff@lims.demo");
+    analyst = await login("analyst1.analyst@lims.demo");
+    reviewer = await login("reviewer1.reviewer@lims.demo");
 
     const customer = await prisma.customer.findFirst({
       where: { isActive: true },
@@ -465,7 +467,7 @@ describe("Technical review and retest (e2e)", () => {
       const correction = testLogs.body.data.find(
         (log: { action: string }) => log.action === "CORRECTION_REQUESTED",
       );
-      expect(correction.actor.email).toBe("reviewer@lims.demo");
+      expect(correction.actor.email).toBe("reviewer1.reviewer@lims.demo");
       expect(correction.before).toMatchObject({
         status: "SUBMITTED",
         version: 3,
@@ -581,11 +583,11 @@ describe("Technical review and retest (e2e)", () => {
       expect(submitRejected.body.code).toBe("INVALID_TRANSITION");
     });
 
-    it("only lets LAB_STAFF assign a retest and links it one-to-one", async () => {
+    it("only lets ADMIN assign a retest and links it one-to-one", async () => {
       const sample = await getSample(sampleId);
       expect(sample).toMatchObject({ status: "TESTS_ASSIGNED", version: 5 });
 
-      for (const account of [admin, analyst, reviewer]) {
+      for (const account of [staff, analyst, reviewer]) {
         const forbidden = await request(app)
           .post(`/api/samples/${sampleId}/tests`)
           .set(bearer(account.token))
@@ -764,7 +766,7 @@ describe("Technical review and retest (e2e)", () => {
         (log: { action: string }) => log.action === "RETEST_ASSIGNED",
       );
       expect(retestLog).toBeDefined();
-      expect(retestLog.actor.email).toBe("staff@lims.demo");
+      expect(retestLog.actor.email).toBe("staff1.labstaff@lims.demo");
       expect(retestLog.before).toMatchObject({
         id: rejectedTestId,
         sampleId,

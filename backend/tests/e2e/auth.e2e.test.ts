@@ -108,7 +108,7 @@ describe("Auth endpoints (e2e)", () => {
 
   it("revokes the session on logout", async () => {
     const loginResponse = await request(app).post("/api/auth/login").send({
-      email: "reviewer@lims.demo",
+      email: "reviewer1.reviewer@lims.demo",
       password: "LimsDemo!2026",
     });
     expect(loginResponse.status).toBe(200);

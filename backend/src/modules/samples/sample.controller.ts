@@ -2,6 +2,8 @@ import type { Request, Response } from "express";
 import { UnauthenticatedError } from "../../common/errors";
 import type {
   SampleAssignTestsInput,
+  SampleAssignmentInput,
+  SampleBulkAssignmentInput,
   SampleCreateInput,
   SampleListQuery,
   SampleUpdateInput,
@@ -32,10 +34,19 @@ export async function getSample(req: Request, res: Response): Promise<void> {
   res.json({ data: sample });
 }
 
+export async function getSampleByCode(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const { code } = req.validated?.params as { code: string };
+  const sample = await sampleService.getSampleByCode(code, viewer(req));
+  res.json({ data: sample });
+}
+
 export async function createSample(req: Request, res: Response): Promise<void> {
   const sample = await sampleService.createSample(
     req.validated?.body as SampleCreateInput,
-    viewer(req).id,
+    viewer(req),
   );
   res.status(201).json({ data: sample });
 }
@@ -56,4 +67,24 @@ export async function assignTests(req: Request, res: Response): Promise<void> {
     viewer(req).id,
   );
   res.json({ data: sample });
+}
+
+export async function assignSample(req: Request, res: Response): Promise<void> {
+  const sample = await sampleService.assignSample(
+    idParam(req),
+    req.validated?.body as SampleAssignmentInput,
+    viewer(req).id,
+  );
+  res.json({ data: sample });
+}
+
+export async function bulkAssignSamples(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const result = await sampleService.bulkAssignSamples(
+    req.validated?.body as SampleBulkAssignmentInput,
+    viewer(req).id,
+  );
+  res.json({ data: result });
 }

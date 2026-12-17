@@ -64,6 +64,16 @@ async function reviewTest(
       if (latest.submittedById === actorId) {
         throw new ForbiddenError("You cannot review your own submitted result");
       }
+      // When a reviewer is assigned to the sample, only that reviewer may
+      // decide on its tests. Unassigned samples stay in the shared pool.
+      if (
+        existing.sample.reviewerId !== null &&
+        existing.sample.reviewerId !== actorId
+      ) {
+        throw new ForbiddenError(
+          "Only the reviewer assigned to this sample can review its results",
+        );
+      }
 
       const comment = optionalText(input.comment);
       const decidedAt = new Date();

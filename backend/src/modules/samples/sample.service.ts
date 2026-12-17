@@ -30,6 +30,8 @@ import { resultStatus } from "../results/result-status";
 import { normalizeSnapshot } from "../samples/sample.snapshot";
 import type {
   SampleAssignTestsInput,
+  SampleAssignmentInput,
+  SampleBulkAssignmentInput,
   SampleCreateInput,
   SampleDetailDto,
   SampleDto,
@@ -47,6 +49,8 @@ export type SampleViewer = {
 const sampleBaseInclude = {
   customer: { select: { id: true, name: true } },
   createdBy: { select: { id: true, fullName: true } },
+  staff: { select: { id: true, fullName: true } },
+  reviewer: { select: { id: true, fullName: true } },
 } satisfies Prisma.SampleInclude;
 
 const sampleDetailInclude = {
@@ -116,6 +120,8 @@ function toBaseDto(sample: SampleBaseRow): SampleDto {
     createdAt: sample.createdAt.toISOString(),
     updatedAt: sample.updatedAt.toISOString(),
     createdBy: sample.createdBy,
+    staff: sample.staff,
+    reviewer: sample.reviewer,
   };
 }
 
@@ -144,6 +150,8 @@ function auditSnapshot(sample: SampleDto) {
     remarks: sample.remarks,
     status: sample.status,
     version: sample.version,
+    staffId: sample.staff?.id ?? null,
+    reviewerId: sample.reviewer?.id ?? null,
   };
 }
 
@@ -159,9 +167,15 @@ function assertVersion(sample: { version: number }, providedVersion: number): vo
 async function listSamples(query: SampleListQuery, viewer: SampleViewer) {
   const and: Prisma.SampleWhereInput[] = [];
 
-  // Analysts only see samples with at least one test assigned to them.
+  // Role-scoped visibility: analysts see samples with a test assigned to them,
+  // lab staff see samples assigned to them, and reviewers see samples assigned
+  // to them plus the unassigned pool awaiting admin assignment.
   if (viewer.role === RoleName.ANALYST) {
     and.push({ tests: { some: { analystId: viewer.id } } });
+  } else if (viewer.role === RoleName.LAB_STAFF) {
+    and.push({ staffId: viewer.id });
+  } else if (viewer.role === RoleName.REVIEWER) {
+    and.push({ OR: [{ reviewerId: viewer.id }, { reviewerId: null }] });
   }
 
   const search = query.search?.trim();
@@ -184,6 +198,12 @@ async function listSamples(query: SampleListQuery, viewer: SampleViewer) {
   }
   if (query.customerId !== undefined) {
     and.push({ customerId: query.customerId });
+  }
+  if (query.staffId !== undefined) {
+    and.push({ staffId: query.staffId });
+  }
+  if (query.reviewerId !== undefined) {
+    and.push({ reviewerId: query.reviewerId });
   }
 
   if (query.registeredFrom || query.registeredTo) {
@@ -235,6 +255,26 @@ async function listSamples(query: SampleListQuery, viewer: SampleViewer) {
   };
 }
 
+function assertSampleVisible(
+  sample: SampleDetailRow,
+  viewer: SampleViewer,
+): void {
+  // Do not reveal the existence of samples outside the viewer's queue.
+  if (viewer.role === RoleName.ANALYST) {
+    if (!sample.tests.some((test) => test.analystId === viewer.id)) {
+      throw new NotFoundError("Sample not found");
+    }
+  } else if (viewer.role === RoleName.LAB_STAFF) {
+    if (sample.staffId !== viewer.id) {
+      throw new NotFoundError("Sample not found");
+    }
+  } else if (viewer.role === RoleName.REVIEWER) {
+    if (sample.reviewerId !== null && sample.reviewerId !== viewer.id) {
+      throw new NotFoundError("Sample not found");
+    }
+  }
+}
+
 async function getSample(id: number, viewer: SampleViewer): Promise<SampleDetailDto> {
   const sample = await prisma.sample.findUnique({
     where: { id },
@@ -244,22 +284,33 @@ async function getSample(id: number, viewer: SampleViewer): Promise<SampleDetail
   if (!sample) {
     throw new NotFoundError("Sample not found");
   }
+  assertSampleVisible(sample, viewer);
 
-  // Do not reveal the existence of samples outside an analyst's queue.
-  if (
-    viewer.role === RoleName.ANALYST &&
-    !sample.tests.some((test) => test.analystId === viewer.id)
-  ) {
+  return toDetailDto(sample);
+}
+
+async function getSampleByCode(
+  code: string,
+  viewer: SampleViewer,
+): Promise<SampleDetailDto> {
+  const sample = await prisma.sample.findUnique({
+    where: { code: code.trim().toUpperCase() },
+    include: sampleDetailInclude,
+  });
+
+  if (!sample) {
     throw new NotFoundError("Sample not found");
   }
+  assertSampleVisible(sample, viewer);
 
   return toDetailDto(sample);
 }
 
 async function createSample(
   input: SampleCreateInput,
-  actorId: number,
+  viewer: SampleViewer,
 ): Promise<SampleDetailDto> {
+  const actorId = viewer.id;
   const collectionDate = requireDateOnly(input.collectionDate, "collectionDate");
   const receivedDate = requireDateOnly(input.receivedDate, "receivedDate");
   if (collectionDate.getTime() > receivedDate.getTime()) {
@@ -317,6 +368,9 @@ async function createSample(
         remarks: optionalText(input.remarks),
         status: SampleStatus.REGISTERED,
         createdById: actorId,
+        // Registering lab staff become the sample's custodian automatically;
+        // an administrator can reassign it later.
+        staffId: viewer.role === RoleName.LAB_STAFF ? actorId : null,
       },
       include: sampleDetailInclude,
     });
@@ -405,11 +459,15 @@ async function updateSample(
       }
     }
 
-    const nextCollection =
-      changes.collectionDate ?? formatDateOnly(existing.collectionDate);
-    const nextReceived =
-      changes.receivedDate ?? formatDateOnly(existing.receivedDate);
-    if (nextCollection > nextReceived) {
+    const nextCollection = requireDateOnly(
+      changes.collectionDate ?? formatDateOnly(existing.collectionDate),
+      "collectionDate",
+    );
+    const nextReceived = requireDateOnly(
+      changes.receivedDate ?? formatDateOnly(existing.receivedDate),
+      "receivedDate",
+    );
+    if (nextCollection.getTime() > nextReceived.getTime()) {
       throw new ValidationError("Received date must be on or after collection date", {
         path: "receivedDate",
       });
@@ -516,7 +574,7 @@ async function assignTests(
 
     const analysts = await tx.user.findMany({
       where: { id: { in: requestedAnalystIds } },
-      include: { role: true },
+      select: { id: true, fullName: true, roleName: true, isActive: true },
     });
     const analystsById = new Map(analysts.map((analyst) => [analyst.id, analyst]));
 
@@ -535,7 +593,7 @@ async function assignTests(
       if (!analyst) {
         throw new NotFoundError(`Analyst ${test.analystId} not found`);
       }
-      if (analyst.role.name !== RoleName.ANALYST) {
+      if (analyst.roleName !== RoleName.ANALYST) {
         throw new ValidationError(`User ${analyst.fullName} is not an analyst`, {
           analystId: analyst.id,
         });
@@ -637,6 +695,9 @@ async function assignTests(
           dataType: parameter.dataType,
           minValue: parameter.minValue?.toFixed() ?? null,
           maxValue: parameter.maxValue?.toFixed() ?? null,
+          options: Array.isArray(parameter.options)
+            ? parameter.options.map((option) => String(option))
+            : null,
           sortOrder: parameter.sortOrder,
         }),
       );
@@ -751,10 +812,237 @@ async function assignTests(
   });
 }
 
+const FINAL_SAMPLE_STATUSES: SampleStatus[] = [
+  SampleStatus.APPROVED,
+  SampleStatus.REPORT_GENERATED,
+];
+
+type AssignmentUsers = {
+  staff: { id: number; fullName: string } | null | undefined;
+  reviewer: { id: number; fullName: string } | null | undefined;
+};
+
+async function resolveAssignmentUsers(
+  tx: Prisma.TransactionClient,
+  input: { staffId?: number | null; reviewerId?: number | null },
+): Promise<AssignmentUsers> {
+  const result: AssignmentUsers = { staff: undefined, reviewer: undefined };
+
+  if (input.staffId !== undefined) {
+    if (input.staffId === null) {
+      result.staff = null;
+    } else {
+      const user = await tx.user.findUnique({
+        where: { id: input.staffId },
+        select: { id: true, fullName: true, roleName: true, isActive: true },
+      });
+      if (!user) {
+        throw new NotFoundError(`Staff user ${input.staffId} not found`);
+      }
+      if (user.roleName !== RoleName.LAB_STAFF) {
+        throw new ValidationError(`User ${user.fullName} is not lab staff`, {
+          staffId: user.id,
+        });
+      }
+      if (!user.isActive) {
+        throw new ValidationError(`Staff user ${user.fullName} is inactive`, {
+          staffId: user.id,
+        });
+      }
+      result.staff = { id: user.id, fullName: user.fullName };
+    }
+  }
+
+  if (input.reviewerId !== undefined) {
+    if (input.reviewerId === null) {
+      result.reviewer = null;
+    } else {
+      const user = await tx.user.findUnique({
+        where: { id: input.reviewerId },
+        select: { id: true, fullName: true, roleName: true, isActive: true },
+      });
+      if (!user) {
+        throw new NotFoundError(`Reviewer ${input.reviewerId} not found`);
+      }
+      if (user.roleName !== RoleName.REVIEWER) {
+        throw new ValidationError(`User ${user.fullName} is not a reviewer`, {
+          reviewerId: user.id,
+        });
+      }
+      if (!user.isActive) {
+        throw new ValidationError(`Reviewer ${user.fullName} is inactive`, {
+          reviewerId: user.id,
+        });
+      }
+      result.reviewer = { id: user.id, fullName: user.fullName };
+    }
+  }
+
+  return result;
+}
+
+async function assignSample(
+  sampleId: number,
+  input: SampleAssignmentInput,
+  actorId: number,
+): Promise<SampleDetailDto> {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.sample.findUnique({
+      where: { id: sampleId },
+      include: sampleDetailInclude,
+    });
+    if (!existing) {
+      throw new NotFoundError("Sample not found");
+    }
+    assertVersion(existing, input.version);
+    if (FINAL_SAMPLE_STATUSES.includes(existing.status)) {
+      throw new InvalidTransitionError(
+        "Sample assignments cannot be changed after approval",
+        { status: existing.status },
+      );
+    }
+
+    const { staff, reviewer } = await resolveAssignmentUsers(tx, input);
+    const data: Prisma.SampleUncheckedUpdateInput = {
+      version: { increment: 1 },
+    };
+    if (staff !== undefined) data.staffId = staff?.id ?? null;
+    if (reviewer !== undefined) data.reviewerId = reviewer?.id ?? null;
+
+    const claimed = await tx.sample.updateMany({
+      where: {
+        id: sampleId,
+        version: input.version,
+        status: { notIn: FINAL_SAMPLE_STATUSES },
+      },
+      data,
+    });
+    if (claimed.count !== 1) {
+      throw new VersionConflictError(
+        "The sample was modified by another user. Reload and try again.",
+        { providedVersion: input.version },
+      );
+    }
+
+    const updated = await tx.sample.findUniqueOrThrow({
+      where: { id: sampleId },
+      include: sampleDetailInclude,
+    });
+    const dto = toDetailDto(updated);
+    const changedStaff = staff !== undefined && staff?.id !== (existing.staff?.id ?? null);
+    const changedReviewer =
+      reviewer !== undefined && reviewer?.id !== (existing.reviewer?.id ?? null);
+    await recordAudit(tx, {
+      actorId,
+      action:
+        changedStaff || changedReviewer
+          ? "SAMPLE_ASSIGNED"
+          : "SAMPLE_ASSIGNMENT_UPDATED",
+      entityType: "SAMPLE",
+      entityId: sampleId,
+      before: {
+        version: existing.version,
+        staffId: existing.staff?.id ?? null,
+        reviewerId: existing.reviewer?.id ?? null,
+      },
+      after: {
+        version: dto.version,
+        staffId: dto.staff?.id ?? null,
+        reviewerId: dto.reviewer?.id ?? null,
+      },
+    });
+    return dto;
+  });
+}
+
+async function bulkAssignSamples(
+  input: SampleBulkAssignmentInput,
+  actorId: number,
+): Promise<{
+  updated: number;
+  skipped: Array<{ id: number; code?: string; reason: string }>;
+}> {
+  return prisma.$transaction(async (tx) => {
+    const { staff, reviewer } = await resolveAssignmentUsers(tx, input);
+    const skipped: Array<{ id: number; code?: string; reason: string }> = [];
+    let updated = 0;
+
+    for (const sampleId of input.sampleIds) {
+      const existing = await tx.sample.findUnique({
+        where: { id: sampleId },
+        select: {
+          id: true,
+          code: true,
+          version: true,
+          status: true,
+          staffId: true,
+          reviewerId: true,
+        },
+      });
+      if (!existing) {
+        skipped.push({ id: sampleId, reason: "Sample not found" });
+        continue;
+      }
+      if (FINAL_SAMPLE_STATUSES.includes(existing.status)) {
+        skipped.push({
+          id: sampleId,
+          code: existing.code,
+          reason: "Sample is already approved",
+        });
+        continue;
+      }
+
+      const data: Prisma.SampleUncheckedUpdateInput = {
+        version: { increment: 1 },
+      };
+      if (staff !== undefined) data.staffId = staff?.id ?? null;
+      if (reviewer !== undefined) data.reviewerId = reviewer?.id ?? null;
+
+      const claimed = await tx.sample.updateMany({
+        where: { id: sampleId, version: existing.version },
+        data,
+      });
+      if (claimed.count !== 1) {
+        skipped.push({
+          id: sampleId,
+          code: existing.code,
+          reason: "Sample was modified concurrently",
+        });
+        continue;
+      }
+
+      updated += 1;
+      await recordAudit(tx, {
+        actorId,
+        action: "SAMPLE_ASSIGNED",
+        entityType: "SAMPLE",
+        entityId: sampleId,
+        before: {
+          version: existing.version,
+          staffId: existing.staffId,
+          reviewerId: existing.reviewerId,
+        },
+        after: {
+          version: existing.version + 1,
+          staffId:
+            staff !== undefined ? (staff?.id ?? null) : existing.staffId,
+          reviewerId:
+            reviewer !== undefined ? (reviewer?.id ?? null) : existing.reviewerId,
+        },
+      });
+    }
+
+    return { updated, skipped };
+  });
+}
+
 export const sampleService = {
   listSamples,
   getSample,
+  getSampleByCode,
   createSample,
   updateSample,
   assignTests,
+  assignSample,
+  bulkAssignSamples,
 };

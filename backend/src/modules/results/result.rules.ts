@@ -122,6 +122,28 @@ export function buildResultValues(
         ),
         sortOrder: parameter.sortOrder,
       });
+    } else if (parameter.dataType === "QUALITATIVE") {
+      const options = parameter.options ?? [];
+      const selected = options.find(
+        (option) => option.trim().toLowerCase() === valueText.toLowerCase(),
+      );
+      if (!selected) {
+        throw new ValidationError(
+          `Value for ${parameter.name} must be one of: ${options.join(", ")}`,
+          { parameterName: parameter.name },
+        );
+      }
+      prepared.set(key, {
+        parameterName: parameter.name,
+        unit: parameter.unit,
+        dataType: TestDataType.QUALITATIVE,
+        minValue: null,
+        maxValue: null,
+        valueText: selected.trim(),
+        valueNumeric: null,
+        isOutOfSpec: false,
+        sortOrder: parameter.sortOrder,
+      });
     } else {
       if (valueText.length > MAX_TEXT_LENGTH) {
         throw new ValidationError(

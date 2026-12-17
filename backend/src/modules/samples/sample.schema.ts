@@ -24,13 +24,15 @@ export const sampleTestStatusSchema = z.enum([
 
 export const dateOnlySchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+  .trim()
   .refine((value) => parseDateOnly(value) !== null, {
-    message: "Enter a valid calendar date",
+    message: "Use DD/MM/YYYY (for example 17/12/2026)",
   });
 
 export const notFutureDateOnlySchema = dateOnlySchema.superRefine((value, ctx) => {
-  if (parseDateOnly(value) && value > utcToday()) {
+  const parsed = parseDateOnly(value);
+  const today = parseDateOnly(utcToday());
+  if (parsed && today && parsed.getTime() > today.getTime()) {
     ctx.addIssue({
       code: "custom",
       message: "Date cannot be in the future (UTC)",
@@ -69,10 +71,17 @@ export const sampleCreateSchema = z
     priority: samplePrioritySchema.optional(),
     remarks: z.string().trim().max(4000).optional(),
   })
-  .refine((sample) => sample.collectionDate <= sample.receivedDate, {
-    path: ["receivedDate"],
-    message: "Received date must be on or after collection date",
-  });
+  .refine(
+    (sample) => {
+      const collection = parseDateOnly(sample.collectionDate);
+      const received = parseDateOnly(sample.receivedDate);
+      return !collection || !received || collection.getTime() <= received.getTime();
+    },
+    {
+      path: ["receivedDate"],
+      message: "Received date must be on or after collection date",
+    },
+  );
 
 export const sampleUpdateSchema = z
   .strictObject({
@@ -91,10 +100,12 @@ export const sampleUpdateSchema = z
     remarks: z.string().trim().max(4000).nullable().optional(),
   })
   .refine(
-    (sample) =>
-      !sample.collectionDate ||
-      !sample.receivedDate ||
-      sample.collectionDate <= sample.receivedDate,
+    (sample) => {
+      if (!sample.collectionDate || !sample.receivedDate) return true;
+      const collection = parseDateOnly(sample.collectionDate);
+      const received = parseDateOnly(sample.receivedDate);
+      return !collection || !received || collection.getTime() <= received.getTime();
+    },
     {
       path: ["receivedDate"],
       message: "Received date must be on or after collection date",
@@ -129,6 +140,35 @@ export const sampleAssignTestsSchema = z.strictObject({
     }),
 });
 
+export const sampleAssignmentSchema = z
+  .strictObject({
+    version: z.number().int().positive(),
+    staffId: z.number().int().positive().nullable().optional(),
+    reviewerId: z.number().int().positive().nullable().optional(),
+  })
+  .refine(
+    (input) => input.staffId !== undefined || input.reviewerId !== undefined,
+    { message: "Provide a staff member and/or a reviewer to assign" },
+  );
+
+export const sampleBulkAssignmentSchema = z
+  .strictObject({
+    sampleIds: z
+      .array(z.number().int().positive())
+      .min(1, "Select at least one sample")
+      .max(200, "At most 200 samples can be assigned at once"),
+    staffId: z.number().int().positive().nullable().optional(),
+    reviewerId: z.number().int().positive().nullable().optional(),
+  })
+  .refine(
+    (input) => input.staffId !== undefined || input.reviewerId !== undefined,
+    { message: "Provide a staff member and/or a reviewer to assign" },
+  )
+  .refine(
+    (input) => new Set(input.sampleIds).size === input.sampleIds.length,
+    { path: ["sampleIds"], message: "Duplicate sample ids are not allowed" },
+  );
+
 export const sampleListQuerySchema = z
   .strictObject({
     ...paginationFields,
@@ -136,14 +176,18 @@ export const sampleListQuerySchema = z
     status: sampleStatusSchema.optional(),
     priority: samplePrioritySchema.optional(),
     customerId: z.coerce.number().int().positive().optional(),
+    staffId: z.coerce.number().int().positive().optional(),
+    reviewerId: z.coerce.number().int().positive().optional(),
     registeredFrom: dateOnlySchema.optional(),
     registeredTo: dateOnlySchema.optional(),
   })
   .refine(
-    (query) =>
-      !query.registeredFrom ||
-      !query.registeredTo ||
-      query.registeredFrom <= query.registeredTo,
+    (query) => {
+      if (!query.registeredFrom || !query.registeredTo) return true;
+      const from = parseDateOnly(query.registeredFrom);
+      const to = parseDateOnly(query.registeredTo);
+      return !from || !to || from.getTime() <= to.getTime();
+    },
     {
       path: ["registeredTo"],
       message: "registeredTo must be on or after registeredFrom",
@@ -153,9 +197,10 @@ export const sampleListQuerySchema = z
 export const snapshotParameterSchema = z.object({
   name: z.string(),
   unit: z.string().nullable(),
-  dataType: z.enum(["NUMERIC", "TEXT"]),
+  dataType: z.enum(["NUMERIC", "TEXT", "QUALITATIVE"]),
   minValue: z.string().nullable(),
   maxValue: z.string().nullable(),
+  options: z.array(z.string()).nullable(),
   sortOrder: z.number().int(),
 });
 
@@ -214,6 +259,8 @@ export const sampleDtoSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   createdBy: userReferenceSchema,
+  staff: userReferenceSchema.nullable(),
+  reviewer: userReferenceSchema.nullable(),
 });
 
 export const sampleDetailDtoSchema = sampleDtoSchema.extend({
@@ -228,6 +275,8 @@ export const sampleListResponseSchema = z.object({
 export type SampleCreateInput = z.infer<typeof sampleCreateSchema>;
 export type SampleUpdateInput = z.infer<typeof sampleUpdateSchema>;
 export type SampleAssignTestsInput = z.infer<typeof sampleAssignTestsSchema>;
+export type SampleAssignmentInput = z.infer<typeof sampleAssignmentSchema>;
+export type SampleBulkAssignmentInput = z.infer<typeof sampleBulkAssignmentSchema>;
 export type SampleListQuery = z.infer<typeof sampleListQuerySchema>;
 export type SnapshotParameter = z.infer<typeof snapshotParameterSchema>;
 export type SampleDto = z.infer<typeof sampleDtoSchema>;
